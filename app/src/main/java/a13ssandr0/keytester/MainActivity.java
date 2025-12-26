@@ -29,6 +29,8 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
+import android.view.InputDevice;
+import android.view.MotionEvent;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -62,18 +64,71 @@ public class MainActivity extends AppCompatActivity {
         we get the KeyCode and add it to a list
      */
     @Override
-    public boolean dispatchKeyEvent(KeyEvent event){
+    public boolean dispatchGenericMotionEvent(MotionEvent event) {
+
+        // 只关心来自鼠标/触摸板的滚动事件
+        if ((event.getSource() & InputDevice.SOURCE_CLASS_POINTER) != 0) {
+            if (event.getActionMasked() == MotionEvent.ACTION_SCROLL) {
+
+                float v = event.getAxisValue(MotionEvent.AXIS_VSCROLL); // 竖向滚动（常见）
+                float h = event.getAxisValue(MotionEvent.AXIS_HSCROLL); // 横向滚动（部分设备有）
+
+                String src;
+                if ((event.getSource() & InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE) {
+                    src = "MOUSE";
+                } else if ((event.getSource() & InputDevice.SOURCE_TOUCHPAD) == InputDevice.SOURCE_TOUCHPAD) {
+                    src = "TOUCHPAD";
+                } else {
+                    src = "POINTER";
+                }
+
+                // 记录滚动事件（你可以按需调整格式）
+                listp.add("SCROLL(" + src + ")  V=" + v + "  H=" + h);
+                listUpdate();
+
+                // 关键：消费掉，否则 ListView 会继续滚动
+                return true;
+            }
+        }
+
+        return super.dispatchGenericMotionEvent(event);
+    }
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
         int keyCode = event.getKeyCode();
-        if (event.getAction()==KeyEvent.ACTION_DOWN){
-            // keyCodeToString was addded in API level 12
-            // in all the previous APIs we can only get an integer representing the keyCode
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.HONEYCOMB_MR1) listp.add(KeyEvent.keyCodeToString(keyCode));
-            else listp.add(String.valueOf(keyCode));
+        int action = event.getAction();
+
+        // 只处理 DOWN / UP（MULTIPLE 一般不用）
+        if (action == KeyEvent.ACTION_DOWN || action == KeyEvent.ACTION_UP) {
+
+            // keyCodeToString API 12+
+            String keyName;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.HONEYCOMB_MR1) {
+                keyName = KeyEvent.keyCodeToString(keyCode);
+            } else {
+                keyName = String.valueOf(keyCode);
+            }
+
+            // 标记是按下还是抬起；可选：DOWN 时把 repeatCount 也带上
+            String actionName;
+            if (action == KeyEvent.ACTION_DOWN) {
+                int r = event.getRepeatCount();
+                actionName = (r > 0) ? ("DOWN(" + r + ")") : "DOWN";
+            } else {
+                actionName = "UP";
+            }
+
+            listp.add(actionName + "  " + keyName);
             listUpdate();
         }
+
+        // Back 仍然交给系统处理（你原来的双击退出逻辑不变）
         if (keyCode == KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event);
+
+        // 其他按键全部消费掉，避免触发系统行为（比如音量键真的改音量）
         return true;
     }
+
 
     private void listUpdate(){
         final KeyArrayAdapter adapter = new KeyArrayAdapter(this, listp);
